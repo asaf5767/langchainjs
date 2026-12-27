@@ -2,6 +2,7 @@ import {
   BaseOutputParser,
   OutputParserException,
 } from "@langchain/core/output_parsers";
+import type { BaseMessage } from "@langchain/core/messages";
 import type { SerializedFields } from "../load/map_keys.js";
 
 export interface RegExpFields {
@@ -90,6 +91,15 @@ export class RegexParser extends BaseOutputParser<Record<string, string>> {
    * @param text The text to be parsed.
    * @returns A dictionary with the parsed output.
    */
+  /**
+   * Extracts text from a message before regex parsing.
+   * Uses `message.text` so content-block arrays contribute their text
+   * instead of being JSON-serialized into the match.
+   */
+  protected _baseMessageToString(message: BaseMessage): string {
+    return message.text;
+  }
+
   async parse(text: string): Promise<Record<string, string>> {
     const match = text.match(this.regex);
     if (match) {
