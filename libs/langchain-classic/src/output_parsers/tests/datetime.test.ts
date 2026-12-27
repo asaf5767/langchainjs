@@ -1,5 +1,6 @@
 import { test, expect } from "vitest";
 
+import { AIMessage } from "@langchain/core/messages";
 import { OutputParserException } from "@langchain/core/output_parsers";
 
 import { DatetimeOutputParser } from "../datetime.js";
@@ -20,5 +21,19 @@ test("DatetimeOutputParser", async () => {
   const invalidDateStr = "Vespertine was released by Bjork.";
   await expect(() => parser.parse(invalidDateStr)).rejects.toThrow(
     OutputParserException
+  );
+});
+
+test("DatetimeOutputParser parses text from a content-block message", async () => {
+  const parser = new DatetimeOutputParser();
+  const message = new AIMessage({
+    content: [
+      { type: "reasoning", reasoning: "ignored" },
+      { type: "text", text: "2024-01-02T03:04:05Z" },
+    ],
+  });
+
+  expect(await parser.invoke(message)).toEqual(
+    new Date("2024-01-02T03:04:05Z")
   );
 });
