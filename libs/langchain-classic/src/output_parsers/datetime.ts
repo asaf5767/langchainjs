@@ -2,6 +2,7 @@ import {
   BaseOutputParser,
   OutputParserException,
 } from "@langchain/core/output_parsers";
+import type { BaseMessage } from "@langchain/core/messages";
 
 /**
  * Class to parse the output of an LLM call to a date.
@@ -27,6 +28,15 @@ export class DatetimeOutputParser extends BaseOutputParser<Date> {
    * @param text The text to parse.
    * @returns A date object.
    */
+  /**
+   * Extracts text from a message before date parsing.
+   * Uses `message.text` so content-block arrays contribute their text
+   * instead of being JSON-serialized.
+   */
+  protected _baseMessageToString(message: BaseMessage): string {
+    return message.text;
+  }
+
   async parse(text: string): Promise<Date> {
     const parsedDate = new Date(text.trim());
     if (Number.isNaN(parsedDate.getTime())) {
