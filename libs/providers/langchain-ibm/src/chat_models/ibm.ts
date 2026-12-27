@@ -256,13 +256,70 @@ const getToolCalls = (message: BaseMessage, model?: string) => {
   return undefined;
 };
 
+const toBase64 = (data: string | Uint8Array): string => {
+  if (typeof data === "string") {
+    return data;
+  }
+  let binary = "";
+  for (const byte of data) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary);
+};
+
+/**
+ * Watsonx user messages accept a string or text/`image_url` parts.
+ * Assistant, system, and tool messages accept a string. LangChain content
+ * blocks use `image` and may include reasoning blocks the API does not accept.
+ */
+function convertWatsonxMessageContent(
+  message: BaseMessage
+): string | Array<Record<string, unknown>> {
+  if (typeof message.content === "string") {
+    return message.content;
+  }
+
+  const role = getRole(message.getType());
+  if (role !== "user") {
+    return message.text;
+  }
+
+  const parts: Array<Record<string, unknown>> = [];
+  for (const block of message.contentBlocks) {
+    if (block.type === "text") {
+      parts.push({ type: "text", text: block.text });
+    } else if (block.type === "image") {
+      if (typeof block.url === "string") {
+        parts.push({ type: "image_url", image_url: { url: block.url } });
+      } else if (block.data != null) {
+        parts.push({
+          type: "image_url",
+          image_url: {
+            url: `data:${block.mimeType};base64,${toBase64(block.data)}`,
+          },
+        });
+      } else {
+        throw new Error(
+          "ChatWatsonx image blocks require a URL or base64 data."
+        );
+      }
+    }
+  }
+
+  if (parts.some((part) => part.type === "image_url")) {
+    return parts;
+  }
+  return message.text;
+}
+
 function _convertMessagesToWatsonxMessages(
   messages: BaseMessage[],
   model?: string
 ): TextChatResultMessage[] | ChatsMessage[] {
   return messages.map((message) => {
     const toolCalls = getToolCalls(message, model);
-    const content = toolCalls === undefined ? message.content : "";
+    const content =
+      toolCalls === undefined ? convertWatsonxMessageContent(message) : "";
     if ("tool_call_id" in message && typeof message.tool_call_id === "string") {
       return {
         role: getRole(message.getType()),

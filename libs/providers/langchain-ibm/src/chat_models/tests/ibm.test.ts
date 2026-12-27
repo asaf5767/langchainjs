@@ -8,7 +8,11 @@ import {
   transformStreamToObjectStream,
   WatsonXAI,
 } from "@ibm-cloud/watsonx-ai";
-import { AIMessage, AIMessageChunk } from "@langchain/core/messages";
+import {
+  AIMessage,
+  AIMessageChunk,
+  HumanMessage,
+} from "@langchain/core/messages";
 import { IterableReadableStream } from "@langchain/core/utils/stream";
 import {
   ChatWatsonx,
@@ -861,5 +865,70 @@ describe("Chat unit tests", () => {
       }
       expect(result?.additional_kwargs.reasoning).toBe(reasoning);
     });
+  });
+
+  test("invoke sends Watsonx text instead of raw content blocks", async () => {
+    const instance = new ChatWatsonx({
+      version: "2024-05-31",
+      serviceUrl,
+      model,
+      projectId,
+      ...fakeAuthProp,
+    });
+    const spy = vi
+      .spyOn(instance["service"] as WatsonXAI, "textChat")
+      .mockResolvedValue({
+        status: 200,
+        headers: {},
+        statusText: "OK",
+        result: {
+          id: "",
+          created: 1,
+          model_id: model,
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: "assistant",
+                content: "ok",
+                tool_calls: [],
+              },
+              finish_reason: "stop",
+            },
+          ],
+        },
+      } as never);
+
+    await instance.invoke([
+      new HumanMessage({
+        content: [
+          { type: "text", text: "what is this?" },
+          { type: "image", url: "https://example.com/a.png" },
+        ],
+      }),
+      new AIMessage({
+        content: [
+          { type: "reasoning", reasoning: "think" },
+          { type: "text", text: "answer" },
+        ],
+      }),
+    ]);
+
+    expect(spy.mock.calls[0][0].messages).toMatchObject([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "what is this?" },
+          {
+            type: "image_url",
+            image_url: { url: "https://example.com/a.png" },
+          },
+        ],
+      },
+      {
+        role: "assistant",
+        content: "answer",
+      },
+    ]);
   });
 });
